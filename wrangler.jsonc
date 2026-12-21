@@ -1,0 +1,50 @@
+{
+  // One Worker = API + WebSocket entrypoint + static chat UI. One deploy, one URL.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cf-ai-oncall-assistant",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+
+  // Static chat UI from ./public. Assets are matched first by default; /api/* always
+  // goes to the Worker so API routes can never be shadowed by a file.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"],
+    "not_found_handling": "single-page-application"
+  },
+
+  // Workers AI binding (Llama 3.3). No API keys: auth comes from the account.
+  // `remote: true` makes explicit that even `wrangler dev` calls the real model.
+  "ai": { "binding": "AI", "remote": true },
+
+  "durable_objects": {
+    "bindings": [
+      // One instance per incident: chat transcript, status, postmortem, live WebSockets.
+      { "name": "INCIDENT", "class_name": "IncidentRoom" },
+      // Single global instance: incident registry + error signatures + fixes (the memory).
+      { "name": "INDEX", "class_name": "IncidentIndex" }
+    ]
+  },
+
+  // SQLite-backed Durable Objects (available on the Workers Free plan).
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["IncidentRoom", "IncidentIndex"] }
+  ],
+
+  // Durable postmortem generation, triggered when an incident is resolved.
+  "workflows": [
+    {
+      "name": "postmortem-workflow",
+      "binding": "POSTMORTEM",
+      "class_name": "PostmortemWorkflow"
+    }
+  ],
+
+  "vars": {
+    // "true" swaps Llama for a deterministic local stub (tests, offline demos).
+    // Run `npm run dev:offline` to use it with wrangler dev.
+    "AI_MOCK": "false"
+  }
+}

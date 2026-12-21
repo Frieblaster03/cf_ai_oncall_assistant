@@ -1,0 +1,12 @@
+$ curl -v https://api.partner.example.com/webhooks/health
+* SSL certificate problem: certificate has expired
+curl: (60) SSL certificate problem: certificate has expired
+
+2026-12-15T00:00:41Z ERROR webhook-relay: Post "https://api.partner.example.com/hooks": x509: certificate has expired or is not yet valid: current time 2026-12-15T00:00:41Z is after 2026-12-14T23:59:59Z
+
+$ kubectl -n edge get certificate partner-api-tls
+NAME              READY   SECRET            AGE
+partner-api-tls   False   partner-api-tls   364d
+
+$ kubectl -n edge describe certificaterequest partner-api-tls-8kq2w | tail -n 3
+  Warning  Failed  2m  cert-manager  Failed to finalize order: 403 urn:ietf:params:acme:error:unauthorized: DNS-01 challenge failed

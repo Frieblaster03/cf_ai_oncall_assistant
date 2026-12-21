@@ -1,0 +1,12 @@
+2026-12-10T03:14:22.118Z error billing-worker: connect ECONNREFUSED 10.42.7.19:5432
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1607:16) {
+  errno: -111, code: 'ECONNREFUSED', syscall: 'connect', address: '10.42.7.19', port: 5432 }
+2026-12-10T03:14:25.502Z error billing-worker: Error: getaddrinfo ENOTFOUND pg-primary.db.svc.cluster.local
+2026-12-10T03:14:31.990Z error billing-worker: sorry, too many clients already (SQLSTATE 53300)
+
+$ kubectl -n db get pods
+NAME            READY   STATUS    RESTARTS   AGE
+pg-primary-0    0/1     Pending   0          11m
+
+$ kubectl -n db describe pod pg-primary-0 | grep -A3 Events
+  Warning  FailedScheduling  11m  default-scheduler  0/6 nodes are available: 6 node(s) had volume node affinity conflict.

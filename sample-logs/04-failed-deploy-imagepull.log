@@ -1,0 +1,17 @@
+$ helm upgrade --install orders-api ./charts/orders-api -n orders -f values-prod.yaml --atomic --timeout 5m
+Release "orders-api" does not exist. Installing it now.
+Error: UPGRADE FAILED: release orders-api failed, and has been rolled back due to atomic being set: timed out waiting for the condition
+
+$ kubectl -n orders get pods -l app=orders-api
+NAME                          READY   STATUS             RESTARTS   AGE
+orders-api-84f6d9c7b5-2kslp   0/1     ImagePullBackOff   0          5m3s
+
+$ kubectl -n orders describe pod orders-api-84f6d9c7b5-2kslp | tail -n 8
+Events:
+  Normal   Pulling    4m (x4 over 5m)   kubelet  Pulling image "ghcr.io/acme/orders-api:v2.14.0"
+  Warning  Failed     4m (x4 over 5m)   kubelet  Failed to pull image "ghcr.io/acme/orders-api:v2.14.0": rpc error: code = NotFound desc = failed to pull and unpack image: manifest unknown
+  Warning  Failed     4m (x4 over 5m)   kubelet  Error: ErrImagePull
+  Normal   BackOff    3m (x6 over 5m)   kubelet  Back-off pulling image "ghcr.io/acme/orders-api:v2.14.0"
+  Warning  Failed     3m (x6 over 5m)   kubelet  Error: ImagePullBackOff
+
+CI note: the release pipeline for v2.14.0 shows "push" step skipped (branch filter).

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>On-Call Assistant</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- Sidebar: incident list (from IncidentIndex) -->
+      <aside class="sidebar">
+        <div class="brand">
+          <span class="pager" aria-hidden="true"></span>
+          <div>
+            <div class="brand-name">on-call</div>
+            <div class="brand-sub">Llama 3.3 · Workers AI</div>
+          </div>
+        </div>
+
+        <form id="new-incident" class="new-incident" autocomplete="off">
+          <input id="new-title" name="title" maxlength="120" placeholder="New incident title…" required />
+          <button type="submit" title="Open incident">Open</button>
+        </form>
+
+        <div class="list-head">Incidents</div>
+        <ul id="incident-list" class="incident-list" aria-label="Incidents"></ul>
+      </aside>
+
+      <!-- Main: active incident -->
+      <main class="main">
+        <header class="incident-header" id="incident-header" hidden>
+          <div class="incident-title-wrap">
+            <span id="incident-status" class="status-pill"></span>
+            <h1 id="incident-title"></h1>
+            <span id="incident-id" class="mono dim"></span>
+          </div>
+          <div class="header-actions">
+            <span id="conn" class="conn" title="WebSocket"></span>
+            <button id="resolve-btn" class="btn-resolve">Mark resolved</button>
+          </div>
+        </header>
+
+        <section id="empty" class="empty">
+          <h2>Paste the error. Get the next command.</h2>
+          <p>
+            Open an incident on the left, then paste logs, stack traces, or <code>kubectl</code> output.
+            Resolved incidents become memory: when the same failure shows up again, the assistant
+            points at the earlier fix.
+          </p>
+        </section>
+
+        <section id="postmortem" class="postmortem" hidden>
+          <details id="postmortem-details">
+            <summary><span id="postmortem-label">Postmortem</span></summary>
+            <div id="postmortem-body" class="md"></div>
+          </details>
+        </section>
+
+        <section id="messages" class="messages" aria-live="polite"></section>
+
+        <form id="composer" class="composer" hidden>
+          <textarea
+            id="input"
+            rows="4"
+            placeholder="Paste logs, errors, stack traces… (⌘/Ctrl + Enter to send)"
+            spellcheck="false"
+          ></textarea>
+          <div class="composer-row">
+            <span id="composer-hint" class="dim">Logs stay in this incident's Durable Object.</span>
+            <button id="send-btn" type="submit">Send</button>
+          </div>
+        </form>
+      </main>
+    </div>
+
+    <!-- Resolve dialog -->
+    <dialog id="resolve-dialog">
+      <form method="dialog" id="resolve-form">
+        <h3>Resolve incident</h3>
+        <p class="dim">What fixed it? This note is what future incidents will recall, and it seeds the postmortem.</p>
+        <textarea id="fix-note" rows="4" required placeholder="e.g. Raised ioredis pool size 10 → 50 and set commandTimeout to 2s"></textarea>
+        <div class="dialog-actions">
+          <button value="cancel" formnovalidate class="btn-ghost">Cancel</button>
+          <button value="confirm" id="resolve-confirm">Resolve &amp; write postmortem</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" hidden></div>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

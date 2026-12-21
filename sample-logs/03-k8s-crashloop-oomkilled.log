@@ -1,0 +1,29 @@
+$ kubectl -n search get pods
+NAME                              READY   STATUS             RESTARTS        AGE
+search-indexer-6d4b8f7c9-7hx2m    0/1     CrashLoopBackOff   7 (2m11s ago)   18m
+search-indexer-6d4b8f7c9-tq9wz    0/1     CrashLoopBackOff   7 (98s ago)     18m
+
+$ kubectl -n search describe pod search-indexer-6d4b8f7c9-7hx2m
+...
+    State:          Waiting
+      Reason:       CrashLoopBackOff
+    Last State:     Terminated
+      Reason:       OOMKilled
+      Exit Code:    137
+      Started:      Fri, 19 Dec 2026 10:12:40 -0600
+      Finished:     Fri, 19 Dec 2026 10:13:52 -0600
+    Limits:
+      cpu:     1
+      memory:  512Mi
+    Requests:
+      cpu:     250m
+      memory:  256Mi
+Events:
+  Warning  BackOff  2m (x31 over 17m)  kubelet  Back-off restarting failed container indexer in pod search-indexer-6d4b8f7c9-7hx2m
+
+$ kubectl -n search logs search-indexer-6d4b8f7c9-7hx2m --previous | tail -n 5
+INFO  Loading synonym dictionary (v42, 1.8M entries)...
+INFO  Building in-memory FST...
+#
+# java.lang.OutOfMemoryError: Java heap space
+# -XX:OnOutOfMemoryError="kill -9 %p"

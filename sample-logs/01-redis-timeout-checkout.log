@@ -1,0 +1,21 @@
+$ kubectl -n payments logs deploy/checkout-api --since=10m | tail -n 25
+2026-12-03T14:02:11.482Z ERROR [checkout-api-7c9d8f6b4-x2k9p] ReplyError: Command timed out
+    at Timeout._onTimeout (/app/node_modules/ioredis/built/Redis.js:331:28)
+    at listOnTimeout (node:internal/timers:581:17)
+2026-12-03T14:02:11.517Z ERROR [checkout-api-7c9d8f6b4-x2k9p] cart.load failed: Error: Redis connection pool exhausted (max=10, waiting=184)
+2026-12-03T14:02:11.903Z WARN  [checkout-api-7c9d8f6b4-x2k9p] redis GET session:8f1e2a timed out after 1000ms
+2026-12-03T14:02:12.044Z ERROR [checkout-api-7c9d8f6b4-qq7rt] ReplyError: Command timed out
+2026-12-03T14:02:12.310Z ERROR [checkout-api-7c9d8f6b4-qq7rt] POST /v1/checkout 504 Gateway Timeout (upstream: redis, 30012ms)
+2026-12-03T14:02:13.118Z WARN  [checkout-api-7c9d8f6b4-qq7rt] ioredis: reconnecting to redis-master.cache.svc.cluster.local:6379 (attempt 3)
+
+$ kubectl -n payments top pods -l app=checkout-api
+NAME                           CPU(cores)   MEMORY(bytes)
+checkout-api-7c9d8f6b4-qq7rt   1840m        612Mi
+checkout-api-7c9d8f6b4-x2k9p   1795m        598Mi
+
+$ redis-cli -h redis-master.cache.svc.cluster.local info clients
+connected_clients:20
+blocked_clients:0
+maxclients:10000
+
+Ingress: 18% of POST /v1/checkout returning 504 since 14:00 UTC. Traffic is 3x normal (holiday promo).

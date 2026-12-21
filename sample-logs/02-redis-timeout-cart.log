@@ -1,0 +1,17 @@
+$ kubectl -n shop logs cart-service-5b7f9c8d7d-m4zl2 --since=15m | grep -E "ERROR|WARN" | tail -n 20
+2026-12-18 09:41:07.221 ERROR 1 --- [nio-8080-exec-42] c.a.cart.CartController : Failed to load cart
+redis.clients.jedis.exceptions.JedisConnectionException: Could not get a resource from the pool
+    at redis.clients.jedis.util.Pool.getResource(Pool.java:84)
+    at redis.clients.jedis.JedisPool.getResource(JedisPool.java:370)
+    at com.acme.cart.RedisCartStore.load(RedisCartStore.java:57)
+Caused by: java.util.NoSuchElementException: Timeout waiting for idle object, borrowMaxWaitDuration=PT2S
+2026-12-18 09:41:07.884 ERROR 1 --- [nio-8080-exec-17] c.a.cart.RedisCartStore : redis GET cart:u-99182 failed
+redis.clients.jedis.exceptions.JedisConnectionException: java.net.SocketTimeoutException: Read timed out
+2026-12-18 09:41:08.002 WARN  1 --- [nio-8080-exec-17] o.s.web.servlet.PageNotFound : upstream request timeout
+2026-12-18 09:41:09.310 ERROR 1 --- [nio-8080-exec-03] c.a.cart.CartController : GET /cart 503 Service Unavailable
+
+$ kubectl -n shop get hpa cart-service
+NAME           REFERENCE                 TARGETS    MINPODS   MAXPODS   REPLICAS
+cart-service   Deployment/cart-service   92%/70%    3         12        12
+
+JedisPool config from configmap: maxTotal=8, maxIdle=8, maxWait=2000ms

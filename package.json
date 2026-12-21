@@ -1,0 +1,23 @@
+{
+  "name": "cf_ai_oncall_assistant",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DevOps on-call assistant on Cloudflare: Workers AI (Llama 3.3), Durable Objects (SQLite), Workflows, static assets.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dev:offline": "wrangler dev --local --var AI_MOCK:true",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p test",
+    "cf-typegen": "wrangler types --strict-vars=false",
+    "demo:memory": "node scripts/memory-demo.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
+  }
+}
