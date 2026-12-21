@@ -59,6 +59,17 @@ The prompt above was the only instruction. The assistant then:
 - **Tested with the real model** (after you logged in) and fixed what that showed: Workers AI sometimes streams numeric tokens as JSON numbers (`{"response":1}`), which crashed the demo script, so the parser now converts them to text. A leftover instruction comment in a sample log had leaked into the model's answer, so the logs now carry no comments. The model mentioned the past fix late, so the instruction to lead with it is now repeated beside the past-incidents block.
 - **Verified the result:** typechecked, ran the Vitest suite, ran `scripts/memory-demo.mjs` against `wrangler dev` (offline mode), and screenshotted the UI in headless Chrome. That check caught a missing CSS class on assistant messages, which was then fixed.
 
+### 1.3 Follow-up prompts
+
+After the first build, these requests (lightly cleaned up from chat) drove the rest of the work:
+
+1. *"Can you set this up on my PC?"*, then help with Node, `wrangler login` and the `workers.dev` subdomain. Running against the real model surfaced the numeric-token SSE bug and the sample-log comment leaking into answers (both fixed; see 1.2).
+2. *"What is it actually testing with? I'm not using it for my actual job."* This led to the idea of testing with real failures from a local cluster instead of hand-written logs.
+3. *"Can I set this up on my own PC: a test container or pod I can go into and break?"* That produced the Docker Desktop + kind setup.
+4. *"Can you run this and automate it yourself? Create a bunch of scenarios following examples from my work and the test data you're using."* That produced `k8s-lab/`: a runner that breaks real workloads, sends the real `kubectl` evidence to the assistant, fixes and verifies them, resolves the incident, and checks recall on the same failure in another app. Real `kubectl` output showed the 2-shared-signals rule was too strict, so matching now separates symptom signals from cause signals (`src/lib/signatures.ts`), tuned on an 11×11 match matrix (`test/k8s-fixtures.ts`).
+5. *"Also a scenario where one of the containers is running for a client but the other isn't, so we need a jumphost to debug it; a pod on the old version after a rollout; and a memory error."* That produced `sidecar-down-jumphost`, `stale-version-quota` and `node-heap-oom`. The last one is kept distinct from `oomkilled`: a heap limit and a container OOM kill need different fixes.
+6. *"How can I add this to the project so other users can test it and see how the tests were run on GitHub?"* That produced `.github/workflows/ci.yml` (unit tests, then all 11 scenarios on a kind cluster with `--strict`), the job-summary table, the `k8s-lab-report` artifact, `docs/sample-lab-report.md`, and the "How it's tested" section of the README.
+
 ---
 
 ## Part 2: Runtime prompts (sent to `@cf/meta/llama-3.3-70b-instruct-fp8-fast`)
