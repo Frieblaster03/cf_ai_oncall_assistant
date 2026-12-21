@@ -2,7 +2,7 @@
 
 This file has two parts:
 
-1. **Prompts used to build this project.** The project was built with an AI coding assistant (Claude). Below are the prompts given to it.
+1. **Prompts used to build this project.** The project was built with an AI coding assistant (Claude). Below are the prompts that steered it, in order. 1.1 is verbatim; the follow-ups are condensed and edited for clarity.
 2. **Prompts the app sends to Llama 3.3 at runtime.** These are copied from `src/prompts.ts`, the single source of truth. The `npm test` suite exercises the prompt builders.
 
 ---
@@ -47,28 +47,82 @@ DELIVERABLES:
 Before writing code, check the current Cloudflare docs (Workers AI, Durable Objects, Workflows, static assets, the Vitest integration) so the APIs and config syntax are up to date. I'm a software engineer in cloud DevOps, so you don't need to explain basics.
 ```
 
-### 1.2 How the assistant worked from it
+### 1.2 Real-model validation
 
-The prompt above was the only instruction. The assistant then:
+```text
+Validate the app against the real Llama 3.3 (`wrangler dev` with the remote AI binding),
+not just the mock. Run the memory demo end to end and fix whatever real output exposes:
+- The streaming parser must handle every token shape Workers AI emits.
+- Sample logs must contain only raw output. No comments or instructions that could leak into answers.
+- When a past incident matches, the reply's first sentence must name it and its fix:
+  "This looks like <title> from <date>, which was fixed by <fix>." Repeat that instruction
+  next to the PAST INCIDENTS block, and make the demo fail if the reference isn't in the opening.
+```
 
-- **Checked current Cloudflare docs before writing code:** the Workers AI model page for Llama 3.3 (input schema, SSE streaming), the Durable Objects WebSocket Hibernation guide and `new_sqlite_classes` migrations, the Workflows guide (`WorkflowEntrypoint`, `step.do` retries, the `workflows` binding), the static-assets binding (`run_worker_first`, `not_found_handling`), and the Vitest integration pages (setup, configuration, test APIs).
-- **Found that `@cloudflare/vitest-pool-workers` had been renamed** to `@cloudflare/vitest-plugin` (npm marks the old name deprecated, and it only supports Vitest 4). It used the successor, with the `cloudflareTest()` plugin on Vitest 5, and documented this in the README.
-- **Ran into two environment issues and fixed them in config:**
-  - The AI binding makes the test pool and `wrangler dev` open a remote proxy that needs a login. Fixed with `remoteBindings: false` in `vitest.config.ts` and `wrangler dev --local` for offline mode.
-  - `wrangler types` typed `AI_MOCK` as the literal `"false"`. Fixed with `--strict-vars=false`.
-- **Tested with the real model** (after you logged in) and fixed what that showed: Workers AI sometimes streams numeric tokens as JSON numbers (`{"response":1}`), which crashed the demo script, so the parser now converts them to text. A leftover instruction comment in a sample log had leaked into the model's answer, so the logs now carry no comments. The model mentioned the past fix late, so the instruction to lead with it is now repeated beside the past-incidents block.
-- **Verified the result:** typechecked, ran the Vitest suite, ran `scripts/memory-demo.mjs` against `wrangler dev` (offline mode), and screenshotted the UI in headless Chrome. That check caught a missing CSS class on assistant messages, which was then fixed.
+### 1.3 Test on real infrastructure: Kubernetes failure lab
 
-### 1.3 Follow-up prompts
+```text
+Hand-written logs aren't enough. Build a Kubernetes failure lab (k8s-lab/) that tests the
+assistant against real kubectl output from a local kind cluster named "lab".
 
-After the first build, these requests (lightly cleaned up from chat) drove the rest of the work:
+Write a runner that, for each scenario:
+1. Breaks a real workload and waits for the real failure state.
+2. Collects the evidence an engineer would paste: get pods, describe, events, logs --previous.
+3. Opens an incident and sends the evidence to the assistant.
+4. Applies the real fix, verifies the workload is healthy, and resolves the incident with a fix note.
+5. Breaks the same thing in a different app and namespace, and checks that the assistant recalls round 1's fix.
+6. Writes a markdown report (evidence, answers, recalls, fixes).
 
-1. *"Can you set this up on my PC?"*, then help with Node, `wrangler login` and the `workers.dev` subdomain. Running against the real model surfaced the numeric-token SSE bug and the sample-log comment leaking into answers (both fixed; see 1.2).
-2. *"What is it actually testing with? I'm not using it for my actual job."* This led to the idea of testing with real failures from a local cluster instead of hand-written logs.
-3. *"Can I set this up on my own PC: a test container or pod I can go into and break?"* That produced the Docker Desktop + kind setup.
-4. *"Can you run this and automate it yourself? Create a bunch of scenarios following examples from my work and the test data you're using."* That produced `k8s-lab/`: a runner that breaks real workloads, sends the real `kubectl` evidence to the assistant, fixes and verifies them, resolves the incident, and checks recall on the same failure in another app. Real `kubectl` output showed the 2-shared-signals rule was too strict, so matching now separates symptom signals from cause signals (`src/lib/signatures.ts`), tuned on an 11×11 match matrix (`test/k8s-fixtures.ts`).
-5. *"Also a scenario where one of the containers is running for a client but the other isn't, so we need a jumphost to debug it; a pod on the old version after a rollout; and a memory error."* That produced `sidecar-down-jumphost`, `stale-version-quota` and `node-heap-oom`. The last one is kept distinct from `oomkilled`: a heap limit and a container OOM kill need different fixes.
-6. *"How can I add this to the project so other users can test it and see how the tests were run on GitHub?"* That produced `.github/workflows/ci.yml` (unit tests, then all 11 scenarios on a kind cluster with `--strict`), the job-summary table, the `k8s-lab-report` artifact, `docs/sample-lab-report.md`, and the "How it's tested" section of the README.
+Pin every kubectl call to --context kind-lab so it can never touch another cluster.
+Support --only, --skip-recall, --keep, --list.
+```
+
+### 1.4 Scenarios modeled on real on-call work
+
+```text
+Model the scenarios on failures a cloud DevOps on-call actually sees:
+- CrashLoopBackOff from a missing env var after a release
+- ImagePullBackOff from a tag that was never pushed
+- OOMKilled (container memory limit, exit 137)
+- Pending / FailedScheduling from an impossible CPU request
+- Readiness probe pointing at a path the app doesn't serve (no endpoints)
+- CreateContainerConfigError from a missing ConfigMap
+- Redis outage: dependency scaled to zero, worker logging connection refused
+- Batch Job failing on 403 AccessDenied until BackoffLimitExceeded
+- A client's pod at 1/2 ready: the main container serves traffic but its log-shipper sidecar
+  crash-loops. You can't exec into a crashing container, so debug from a jumphost pod in the
+  same namespace (nslookup/wget) and find the misconfigured hostname.
+- A rollout that leaves every pod on the old version: v2 raises the memory limit, the surge
+  pod is forbidden by the namespace ResourceQuota, and the deployment exceeds its progress
+  deadline. The fix must finish the rollout, and verification must confirm all pods run v2.
+- An application memory error distinct from OOMKilled: Node heap exhaustion (exit 134) with
+  plenty of container memory. Recall must keep this separate from OOMKilled, since the fixes differ.
+```
+
+### 1.5 Tune recall on real output
+
+```text
+Tune similarity matching against realistic kubectl output for every scenario:
+- Each scenario must match the same failure in a different app.
+- Each scenario must never match a different scenario.
+Separate symptom signals (CrashLoopBackOff, timeouts, 5xx) from cause signals (OOMKilled,
+ImagePullBackOff, quota exceeded, missing ConfigMap, heap OOM). A lone symptom must never
+match, but one shared cause can. Encode the full scenario-by-scenario matrix as a test, and
+keep the existing sample-log negative controls passing.
+```
+
+### 1.6 Make it reproducible for reviewers
+
+```text
+Make the testing visible and reproducible on GitHub:
+- Move k8s-lab into the app repo and add `npm run lab`.
+- Add a GitHub Actions workflow: typecheck + unit tests, then a job that creates a kind
+  cluster, starts the app in offline mode, and runs all scenarios with --strict, so any
+  recall miss fails the build.
+- Publish a results table to the job summary and the full report as an artifact.
+- Commit a real-model run as docs/sample-lab-report.md.
+- Add a CI badge, the live demo link, and a "How it's tested" section to the README.
+```
 
 ---
 
