@@ -1,6 +1,6 @@
 # cf_ai_oncall_assistant
 
-[![CI](https://github.com/Frieblaster03/cf_ai_oncall_assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/Frieblaster03/cf_ai_oncall_assistant/actions/workflows/ci.yml)
+[![CI](https://github.com/Hershey315/cf_ai_oncall_assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/Hershey315/cf_ai_oncall_assistant/actions/workflows/ci.yml)
 
 **Live demo:** https://cf-ai-oncall-assistant.sharshil574.workers.dev
 
@@ -171,7 +171,7 @@ Tests run **inside workerd** with the real Durable Object, SQLite, WebSocket and
 
 ### How it's tested
 
-Testing happens at three levels, and the first two run automatically on every push in [GitHub Actions](https://github.com/Frieblaster03/cf_ai_oncall_assistant/actions/workflows/ci.yml):
+Testing happens at three levels, and the first two run automatically on every push in [GitHub Actions](https://github.com/Hershey315/cf_ai_oncall_assistant/actions/workflows/ci.yml):
 
 1. **Unit + integration tests** (`npm test`, the job above). These run inside workerd against real Durable Objects, SQLite, WebSockets and Workflows.
 2. **Kubernetes failure lab** ([`k8s-lab/`](./k8s-lab)). CI creates a real [kind](https://kind.sigs.k8s.io/) cluster and starts the app (offline model), then runs **11 scenarios**: CrashLoopBackOff from a missing env var, ImagePullBackOff, OOMKilled, Node heap OOM, Pending, a failing readiness probe, a missing ConfigMap, a Redis outage, a failing Job, a client pod's crashed sidecar debugged from a jumphost pod, and a rollout stuck on the old version by a ResourceQuota. For each scenario it:
