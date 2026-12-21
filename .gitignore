@@ -6,3 +6,4 @@ node_modules/
 !sample-logs/*.log
 dist/
 coverage/
+k8s-lab/reports/

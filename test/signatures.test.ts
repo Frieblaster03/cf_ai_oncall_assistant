@@ -68,3 +68,22 @@ describe("mergeTokens", () => {
     expect(merged).toHaveLength(50);
   });
 });
+
+describe("real kubectl output (k8s-lab scenarios)", () => {
+  // Lazy import keeps the fixtures module out of the other suites.
+  it("matches the same failure in two different apps, and only that", async () => {
+    const { K8S_SCENARIOS } = await import("./k8s-fixtures");
+    const names = Object.keys(K8S_SCENARIOS);
+    const first = Object.fromEntries(names.map((n) => [n, tokens(K8S_SCENARIOS[n]!("payments-api", "lab-a"))]));
+    const second = Object.fromEntries(names.map((n) => [n, tokens(K8S_SCENARIOS[n]!("billing-worker", "lab-b"))]));
+    const problems: string[] = [];
+    for (const a of names) {
+      for (const b of names) {
+        const r = similarity(second[b]!, first[a]!);
+        const should = a === b;
+        if (isMatch(r) !== should) problems.push(`${b} vs ${a}: score ${r.score.toFixed(2)} shared ${r.shared.join(",")}`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+});

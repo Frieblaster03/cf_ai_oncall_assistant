@@ -25,11 +25,19 @@
 const KNOWN_SIGNALS: Array<[label: string, pattern: RegExp]> = [
   // Kubernetes
   ["k8s:crashloop", /crashloopbackoff|back-off restarting failed container/i],
-  ["k8s:oomkilled", /oomkilled|exit code:?\s*137|out of memory|memory limit/i],
+  // Kernel/cgroup OOM kill (container limit). App-level heap exhaustion is a separate signal below.
+  ["k8s:oomkilled", /oomkilled|exit code:?\s*137|memory limit/i],
+  ["k8s:quota-exceeded", /exceeded quota/i],
   ["k8s:imagepull", /imagepullbackoff|errimagepull|failed to pull image|manifest unknown/i],
   ["k8s:probe-failed", /(readiness|liveness|startup) probe failed/i],
   ["k8s:evicted", /evicted|diskpressure|memorypressure/i],
   ["k8s:pending", /failedscheduling|insufficient (cpu|memory)|0\/\d+ nodes are available/i],
+  ["k8s:job-failed", /backofflimitexceeded|job has reached the specified backoff limit|activedeadlineseconds|job .* failed/i],
+  // Config, split by fix: Kubernetes can't find a referenced ConfigMap/Secret (create it)
+  // vs the app itself exits because a required env var is unset (set it on the Deployment).
+  ["k8s:config-ref", /createcontainerconfigerror|(configmap|secret) "?[\w.-]+"? not found|couldn't find key/i],
+  ["config:env-unset", /(env(ironment)? var(iable)?|config(uration)?) .{0,40}(not set|missing|required)/i],
+  ["config:env-unset", /\b[A-Z][A-Z0-9_]{2,} (is )?(not set|missing|required)\b/],
   // Deploys
   ["deploy:helm-failed", /helm.*(upgrade|install).*failed|release .* failed|UPGRADE FAILED/i],
   ["deploy:rollout-timeout", /progress deadline exceeded|exceeded its progress deadline|rollout.*timed out/i],
@@ -37,7 +45,7 @@ const KNOWN_SIGNALS: Array<[label: string, pattern: RegExp]> = [
   ["net:timeout", /timed? ?out|timeout|deadline exceeded|ETIMEDOUT|SocketTimeoutException/i],
   ["net:conn-refused", /ECONNREFUSED|connection refused/i],
   ["net:conn-reset", /ECONNRESET|connection reset|broken pipe/i],
-  ["net:dns", /NXDOMAIN|no such host|getaddrinfo|ENOTFOUND|name resolution/i],
+  ["net:dns", /NXDOMAIN|no such host|getaddrinfo|ENOTFOUND|name resolution|could not resolve host|bad address/i],
   ["tls:cert", /x509|certificate (has )?expired|certificate verify failed|ssl handshake|tls handshake/i],
   ["http:5xx", /\b50[234]\b|bad gateway|gateway time-?out|service unavailable|upstream (connect|request) (error|timeout)/i],
   // Datastores
@@ -50,6 +58,7 @@ const KNOWN_SIGNALS: Array<[label: string, pattern: RegExp]> = [
   ["host:disk-full", /no space left on device|ENOSPC|disk (is )?full/i],
   ["host:permission", /permission denied|EACCES|forbidden|unauthorized|\b403\b/i],
   ["runtime:panic", /panic:|segmentation fault|SIGSEGV|fatal error/i],
+  ["runtime:heap-oom", /heap out of memory|reached heap limit|outofmemoryerror|java heap space|cannot allocate memory/i],
 ];
 
 /** Lines containing any of these are treated as "error lines" for generic tokens. */
@@ -145,14 +154,34 @@ export function similarity(a: string[], b: string[]): SimilarityResult {
 }
 
 /**
- * Threshold tuned against ./sample-logs (see test/signatures.test.ts):
- * the two Redis-timeout incidents score well above it, unrelated pairs below.
- * Requiring two shared known signals avoids matching on a lone "timeout".
+ * Symptom-level signals: they say *that* something is wrong, not *why*.
+ * CrashLoopBackOff, for example, shows up for OOMs, bad config and app bugs alike,
+ * so sharing one of these alone is never enough to call two incidents similar.
+ */
+const SYMPTOM_SIGNALS = new Set([
+  "k8s:crashloop",
+  "net:timeout",
+  "net:conn-reset",
+  "http:5xx",
+  "host:permission",
+  "runtime:panic",
+]);
+
+/**
+ * Match rule, tuned against ./sample-logs and real kubectl output from k8s-lab
+ * (see test/signatures.test.ts):
+ *   - at least 2 shared known signals and score >= 0.3   (e.g. redis + pool-exhausted), or
+ *   - at least 1 shared *cause-level* signal and score >= 0.4
+ *     (e.g. k8s:imagepull, k8s:pending, config:missing: one is diagnostic on its own).
+ * A lone symptom such as "timeout" or "CrashLoopBackOff" never matches.
  */
 export const MATCH_THRESHOLD = 0.3;
+export const SINGLE_CAUSE_THRESHOLD = 0.4;
 export const MIN_SHARED_KNOWN = 2;
 
 export function isMatch(result: SimilarityResult): boolean {
-  const sharedKnown = result.shared.filter((t) => t.includes(":")).length;
-  return result.score >= MATCH_THRESHOLD && sharedKnown >= MIN_SHARED_KNOWN;
+  const sharedKnown = result.shared.filter((t) => t.includes(":"));
+  const sharedCause = sharedKnown.filter((t) => !SYMPTOM_SIGNALS.has(t));
+  if (result.score >= MATCH_THRESHOLD && sharedKnown.length >= MIN_SHARED_KNOWN) return true;
+  return result.score >= SINGLE_CAUSE_THRESHOLD && sharedCause.length >= 1;
 }

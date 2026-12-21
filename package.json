@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test",
     "cf-typegen": "wrangler types --strict-vars=false",
-    "demo:memory": "node scripts/memory-demo.mjs"
+    "demo:memory": "node scripts/memory-demo.mjs",
+    "lab": "node k8s-lab/run-scenarios.mjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.0",
