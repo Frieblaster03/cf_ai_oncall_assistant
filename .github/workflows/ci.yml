@@ -1,0 +1,68 @@
+﻿# CI: unit tests on every push/PR, then the full k8s failure lab on a real kind cluster.
+# No secrets needed: the lab job runs the app with AI_MOCK=true. Recall/matching is the
+# app's own code, so the recall checks are real; only the prose answers are stubbed.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  test:
+    name: Unit + integration tests (workerd)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  k8s-lab:
+    name: k8s failure lab (11 scenarios on kind)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Create kind cluster "lab"
+        uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: lab
+          wait: 120s
+
+      - name: Start the assistant (offline model)
+        run: |
+          npx wrangler dev --local --var AI_MOCK:true --port 8787 > wrangler.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:8787/api/incidents > /dev/null && exit 0
+            sleep 2
+          done
+          echo "assistant did not start"; cat wrangler.log; exit 1
+
+      - name: Run scenarios
+        run: npm run lab -- --strict --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: k8s-lab-report
+          path: |
+            k8s-lab/reports/
+            wrangler.log
+          if-no-files-found: warn
